@@ -7,6 +7,12 @@ Windows／macOS対応デスクトップアプリです。ユーザーインタ�
 ネイティブウィンドウのタイトルと配布ファイル名には`PhotoLocationMap`を使用し、
 画面内には「写真位置マップ」と表示します。
 
+## スクリーンショット
+
+![サンプル写真の一覧と東京駅の撮影位置を表示した Python 版の画面](docs/screenshot.png)
+
+Windows 版でサンプル画像を読み込んだ画面です。地図データ © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+
 ## 主な機能
 
 - OSネイティブダイアログによる写真フォルダの選択
