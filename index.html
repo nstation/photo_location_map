@@ -260,12 +260,13 @@
         </div>
         <div class="toolbar-actions">
           <button id="btn-folder-select" class="btn btn-primary">📁 フォルダを選択</button>
+          <button id="btn-files-select" class="btn btn-primary">🖼️ ファイルを選択</button>
           <button id="btn-cancel-loading" class="btn btn-danger" disabled>🛑 検索を中止</button>
         </div>
       </div>
       <div class="header-bottom">
         <div class="folder-path-box">
-          <span class="label">選択フォルダ：</span>
+          <span class="label">選択対象：</span>
           <span id="selected-folder-path" class="path-text">未選択</span>
         </div>
         <label class="checkbox-label">
@@ -347,7 +348,7 @@
         <span class="stat-item">エラー：<strong id="stat-gps-err" style="color: var(--danger-color);">0件</strong></span>
       </div>
       <div class="status-message">
-        ステータス：<span id="status-message-text">フォルダを選択するか、写真一覧へ写真をドロップしてください</span>
+        ステータス：<span id="status-message-text">フォルダ／ファイルを選択するか、写真一覧へ写真をドロップしてください</span>
       </div>
       <div class="copyright-text">
         Copyright (c) 2026 nstation@nfeed.net. All rights reserved.
@@ -390,6 +391,7 @@
 
       // DOM References
       const btnFolder = document.getElementById('btn-folder-select');
+      const btnFiles = document.getElementById('btn-files-select');
       const btnCancel = document.getElementById('btn-cancel-loading');
       const btnExif = document.getElementById('btn-show-exif');
       const btnGoogle = document.getElementById('btn-open-google-map');
@@ -404,25 +406,33 @@
       const modal = document.getElementById('exif-modal');
       const modalClose = document.getElementById('modal-close-btn');
 
-      // Native Folder Picker
-      btnFolder.onclick = async () => {
+      // Native Folder / Files Picker
+      async function runNativePicker(pick, targetLabel) {
         if (isLoading) return;
         if (!window.pywebview || !window.pywebview.api) {
-          alert('ネイティブフォルダ選択を利用できません。アプリから起動してください。');
+          alert(`ネイティブ${targetLabel}選択を利用できません。アプリから起動してください。`);
           return;
         }
 
         try {
-          const selection = await window.pywebview.api.select_folder(chkSubfolder.checked);
+          const selection = await pick(window.pywebview.api);
           if (!selection) return;
+          if (selection.files.length === 0) {
+            alert('有効なJPEG・WebP写真が見つかりませんでした。');
+            setStatus('写真が見つかりませんでした');
+            return;
+          }
           folderPathDisplay.textContent = selection.folder_name;
           await processNativeFiles(selection.files);
         } catch (error) {
           console.error(error);
-          alert('フォルダを選択できませんでした。');
-          setStatus('フォルダ選択中にエラーが発生しました');
+          alert(`${targetLabel}を選択できませんでした。`);
+          setStatus(`${targetLabel}選択中にエラーが発生しました`);
         }
-      };
+      }
+
+      btnFolder.onclick = () => runNativePicker(api => api.select_folder(chkSubfolder.checked), 'フォルダ');
+      btnFiles.onclick = () => runNativePicker(api => api.select_files(), 'ファイル');
 
       btnCancel.onclick = () => {
         if (isLoading) {
@@ -460,40 +470,54 @@
         tableContainer.classList.remove('drag-active');
         if (isLoading || !e.dataTransfer) return;
 
-        const files = [];
-        const items = Array.from(e.dataTransfer.items || []);
-
-        for (const item of items) {
+        // DataTransferはdropイベント中しか有効でなく、最初のawait以降は
+        // itemsが空になる。複数ファイル／フォルダを取りこぼさないよう、
+        // 非同期処理の前にエントリとFileをすべて同期的に取り出しておく。
+        const entries = [];
+        const looseFiles = [];
+        for (const item of Array.from(e.dataTransfer.items || [])) {
+          if (item.kind !== 'file') continue;
           const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
           if (entry) {
-            if (entry.isDirectory) {
-              await traverseDir(entry, '', files, chkSubfolder.checked);
-            } else if (entry.isFile) {
-              const file = await getFile(entry);
-              if (file && isImage(file.name)) files.push(file);
-            }
+            entries.push(entry);
           } else {
             const file = item.getAsFile();
-            if (file && isImage(file.name)) files.push(file);
+            if (file) looseFiles.push(file);
+          }
+        }
+        // DataTransferItem APIが使えない環境では通常のFile一覧を使う。
+        if (entries.length === 0 && looseFiles.length === 0) {
+          looseFiles.push(...Array.from(e.dataTransfer.files || []));
+        }
+
+        const includeSub = chkSubfolder.checked;
+        const files = looseFiles.filter(file => isImage(file.name));
+        for (const entry of entries) {
+          if (entry.isDirectory) {
+            await traverseDir(entry, files, includeSub);
+          } else if (entry.isFile && isImage(entry.name)) {
+            const file = await getFile(entry);
+            if (file) files.push(withRelativePath(file, entry.name));
           }
         }
 
-        // DataTransferItem APIが使えない環境では通常のFile一覧を使う。
-        if (items.length === 0) {
-          Array.from(e.dataTransfer.files || []).forEach(file => {
-            if (isImage(file.name)) files.push(file);
-          });
-        }
-
         if (files.length > 0) {
-          folderPathDisplay.textContent = files[0].webkitRelativePath ? files[0].webkitRelativePath.split('/')[0] : `${files.length} 件の写真`;
+          const onlyDir = entries.length === 1 && looseFiles.length === 0 && entries[0].isDirectory;
+          folderPathDisplay.textContent = onlyDir
+            ? entries[0].name
+            : (files.length === 1 ? files[0].name : `ドロップした写真（${files.length} 件）`);
           processFiles(files);
         } else {
           alert('有効なJPEG・WebP写真が見つかりませんでした。');
         }
       });
 
-      async function traverseDir(dirEntry, path, resultFiles, includeSub) {
+      function withRelativePath(file, relativePath) {
+        Object.defineProperty(file, '_relativePath', { value: relativePath });
+        return file;
+      }
+
+      async function traverseDir(dirEntry, resultFiles, includeSub) {
         const reader = dirEntry.createReader();
         // Chromium系ブラウザは1回のreadEntriesで最大100件程度しか
         // 返さないため、空の配列が返るまで繰り返して全件を取得する。
@@ -504,9 +528,10 @@
           for (const entry of entries) {
             if (entry.isFile && isImage(entry.name)) {
               const f = await getFile(entry);
-              if (f) resultFiles.push(f);
+              // fullPathはドロップしたフォルダ名から始まる（例: /旅行/2024/a.jpg）。
+              if (f) resultFiles.push(withRelativePath(f, entry.fullPath.replace(/^\/+/, '')));
             } else if (entry.isDirectory && includeSub) {
-              await traverseDir(entry, path + '/' + entry.name, resultFiles, includeSub);
+              await traverseDir(entry, resultFiles, includeSub);
             }
           }
         }
@@ -531,7 +556,8 @@
           if (cancelRequested) break;
 
           const relativePath = relativePaths[i];
-          const result = await window.pywebview.api.read_photo(relativePath);
+          // Python側は直前に選択した写真の番号だけを受け付ける。
+          const result = await window.pywebview.api.read_photo(i);
           if (!result.error) {
             const binary = atob(result.data);
             const bytes = new Uint8Array(binary.length);
@@ -539,8 +565,7 @@
 
             const fileName = relativePath.split('/').pop();
             const file = new File([bytes], fileName, { type: result.mime_type });
-            Object.defineProperty(file, '_relativePath', { value: relativePath });
-            files.push(file);
+            files.push(withRelativePath(file, relativePath));
           }
 
           setStatus(`写真ファイルを読み込み中... (${i + 1} / ${relativePaths.length} 件)`);
@@ -821,6 +846,7 @@
       function setLoading(b) {
         isLoading = b;
         btnFolder.disabled = b;
+        btnFiles.disabled = b;
         chkSubfolder.disabled = b;
         btnCancel.disabled = !b;
         document.body.classList.toggle('cursor-wait', b);

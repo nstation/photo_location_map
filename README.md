@@ -3,9 +3,16 @@
 JPEG・WebP写真のEXIF GPS情報を読み取り、撮影場所をOpenStreetMapに表示する
 Windows／macOS対応デスクトップアプリです。ユーザーインターフェースは
 `index.html`で実装し、pywebviewのネイティブWebView内に表示します。
-フォルダ選択とローカル写真の読み込みはPython側のAPIを使用します。
+フォルダ／ファイル選択とローカル写真の読み込みはPython側のAPIを使用します。
 ネイティブウィンドウのタイトルと配布ファイル名には`PhotoLocationMap`を使用し、
 画面内には「写真位置マップ」と表示します。
+
+## ダウンロード
+
+Windows版（Python版）のリリースビルドはGitHub Releasesで配布しています。
+
+- [最新リリースのページ](https://github.com/nstation/photo_location_map/releases/latest)
+- [PhotoLocationMap.exe を直接ダウンロード](https://github.com/nstation/photo_location_map/releases/latest/download/PhotoLocationMap.exe)
 
 ## スクリーンショット
 
@@ -16,7 +23,8 @@ Windows 版でサンプル画像を読み込んだ画面です。地図データ
 ## 主な機能
 
 - OSネイティブダイアログによる写真フォルダの選択
-- 写真一覧へのドラッグ＆ドロップ
+- OSネイティブダイアログによる写真ファイルの複数選択
+- 写真一覧への複数ファイル／フォルダのドラッグ＆ドロップ
 - サブフォルダを含む100件以上の写真読み込み
 - 一覧へのサムネイル、撮影日時、GPS状態の表示
 - 撮影位置への地図移動アニメーションの無効化
@@ -40,7 +48,8 @@ Leafletとexifrは`vendor/`へ同梱しているため、起動時にCDNの応�
 Google Fontsも使用せず、OS標準フォントで表示します。インターネット接続がない
 場合も画面とEXIF解析機能は起動し、OpenStreetMapの地図タイルだけが未表示になります。
 
-pywebviewへ公開するPython APIは`select_folder`と`read_photo`の2メソッドだけです。
+pywebviewへ公開するPython APIは`select_folder`、`select_files`、`read_photo`の3メソッドだけです。
+`read_photo`は直前に選択した写真の番号だけを受け付け、任意のパスは読み込みません。
 ネイティブウィンドウや選択フォルダなどの内部状態は非公開属性として保持し、
 pywebviewがWebView／COMオブジェクトを公開APIとして再帰走査することによる起動時の
 フリーズを防止します。この対策はWindowsとmacOSの共通コードに適用されます。
@@ -163,7 +172,8 @@ photo_location_map/
 ## 使用方法
 
 1. アプリを起動します。
-2. 「フォルダを選択」を押すか、写真一覧へフォルダ／写真ファイルをD&Dします。
+2. 「フォルダを選択」または「ファイルを選択」を押すか、写真一覧へフォルダ／写真ファイルをD&Dします。
+   「ファイルを選択」とD&Dでは、複数の写真を一度に読み込めます。
 3. 一覧の未選択写真をクリックします。
 4. GPS情報があれば撮影位置へ地図マーカーが移動します。
    「移動アニメーションを省略」をチェックすると、地図はアニメーションせず即座に移動します。
